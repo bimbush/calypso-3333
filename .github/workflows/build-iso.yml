@@ -40,9 +40,24 @@ jobs:
           chmod +x calypso-build.sh
           su - builder -c "cd '$GITHUB_WORKSPACE' && ./calypso-build.sh"
 
+      - name: Prepare ISO for GitHub Release
+        run: |
+          mkdir -p release-files
+          for iso in out/calypso-*.iso; do
+            if [ "$(stat -c%s "$iso")" -ge 2147483648 ]; then
+              split -b 1900M "$iso" "release-files/$(basename "$iso").part-"
+            else
+              cp "$iso" release-files/
+            fi
+          done
+
       - name: Publish ISO to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Calypso ISO (Build ${{ github.run_number }})
-          files: out/calypso-*.iso
+          body: |
+            If the ISO was split into `.part-*` files, combine them after downloading:
+            - Linux/macOS: `cat calypso-*.iso.part-* > calypso.iso`
+            - Windows (CMD): `copy /b calypso-*.iso.part-* calypso.iso`
+          files: release-files/*
