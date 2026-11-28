@@ -1,0 +1,48 @@
+name: Build Calypso ISO
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'calypso-build.sh'
+      - '.github/workflows/build-iso.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+      options: --privileged
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize pacman and install build dependencies
+        run: |
+          pacman-key --init
+          pacman-key --populate archlinux
+          sed -i '/^\[multilib\]/,/Include/s/^#//' /etc/pacman.conf
+          pacman -Syu --noconfirm archiso git sudo
+
+      - name: Create non-root builder user
+        run: |
+          useradd -m -G wheel builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+
+      - name: Build Calypso ISO
+        run: |
+          chmod +x calypso-build.sh
+          su - builder -c "cd '$GITHUB_WORKSPACE' && ./calypso-build.sh"
+
+      - name: Publish ISO to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Calypso ISO (Build ${{ github.run_number }})
+          files: out/calypso-*.iso
